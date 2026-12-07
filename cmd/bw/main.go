@@ -117,7 +117,7 @@ func main() {
 			fatal(err.Error())
 		}
 		store.DryRun = dryRun
-		maybeCheckForUpgrade(store, w)
+		maybeCheckForUpgrade(store, w, cfg)
 	}
 
 	originalCfg := cfg

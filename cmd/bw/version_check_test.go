@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jallum/beadwork/internal/config"
 	"github.com/jallum/beadwork/internal/issue"
 	"github.com/jallum/beadwork/internal/testutil"
 )
@@ -211,6 +212,9 @@ func TestEnsureUpgradeBead_CreatesNew(t *testing.T) {
 	if !strings.Contains(iss.Description, "bw upgrade") {
 		t.Error("description should contain upgrade instructions")
 	}
+	if !strings.Contains(iss.Description, "BW_NO_VERSION_CHECK") {
+		t.Error("description should tell how to stop the checks")
+	}
 }
 
 func TestEnsureUpgradeBead_UpdatesExisting(t *testing.T) {
@@ -295,7 +299,7 @@ func TestMaybeCheckForUpgrade_EndToEnd(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	maybeCheckForUpgrade(env.Store, PlainWriter(&buf))
+	maybeCheckForUpgrade(env.Store, PlainWriter(&buf), &config.Config{})
 
 	issues, _ := env.Store.List(issue.Filter{Label: upgradeLabel})
 	if len(issues) != 1 {
@@ -320,10 +324,57 @@ func TestMaybeCheckForUpgrade_NoOpWhenUpToDate(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	maybeCheckForUpgrade(env.Store, PlainWriter(&buf))
+	maybeCheckForUpgrade(env.Store, PlainWriter(&buf), &config.Config{})
 
 	issues, _ := env.Store.List(issue.Filter{Label: upgradeLabel})
 	if len(issues) != 0 {
 		t.Errorf("expected no upgrade bead, got %d", len(issues))
+	}
+}
+
+func TestMaybeCheckForUpgrade_Disabled(t *testing.T) {
+	tests := []struct {
+		name string
+		env  string // BW_NO_VERSION_CHECK
+		yaml string // global config
+	}{
+		{name: "env", env: "1"},
+		{name: "global config", yaml: "upgrade:\n  check: false\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockVersionCheck(t)
+			env := testutil.NewEnv(t)
+			defer env.Cleanup()
+			t.Setenv("BW_NO_VERSION_CHECK", tt.env)
+			cfgPath := filepath.Join(t.TempDir(), ".bw")
+			if err := os.WriteFile(cfgPath, []byte(tt.yaml), 0644); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := config.Load(cfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			dir := t.TempDir()
+			vcheckCacheDir = func() string { return dir }
+			vcheckCurrentVersion = func() string { return "0.9.0" }
+			vcheckNow = func() time.Time { return time.Date(2026, 3, 6, 12, 0, 0, 0, time.UTC) }
+			vcheckFetchRelease = func() (*ghRelease, error) {
+				t.Error("expected no release fetch when the check is off")
+				return &ghRelease{TagName: "v1.0.0"}, nil
+			}
+
+			var buf bytes.Buffer
+			maybeCheckForUpgrade(env.Store, PlainWriter(&buf), cfg)
+
+			issues, _ := env.Store.List(issue.Filter{Label: upgradeLabel})
+			if len(issues) != 0 {
+				t.Errorf("expected no upgrade bead, got %d", len(issues))
+			}
+			if _, err := os.Stat(filepath.Join(dir, "version-check.json")); !os.IsNotExist(err) {
+				t.Errorf("expected no cache file, got err = %v", err)
+			}
+		})
 	}
 }
