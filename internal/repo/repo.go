@@ -710,8 +710,41 @@ func (r *Repo) gitPush(remoteName string, refSpec config.RefSpec) error {
 	if _, err := r.tfs.Stat(".bwconfig"); err != nil {
 		return fmt.Errorf("refusing to push beadwork branch without .bwconfig: %w", err)
 	}
-	_, err := execGit(r.RepoDir(), "push", "--no-verify", remoteName, string(refSpec))
+	verify, err := r.pushVerify()
+	if err != nil {
+		return err
+	}
+	args := []string{"push"}
+	if !verify {
+		args = append(args, "--no-verify")
+	}
+	args = append(args, remoteName, string(refSpec))
+	_, err = execGit(r.RepoDir(), args...)
 	return err
+}
+
+// pushVerify reports whether git config beadwork.verify asks bw to run the
+// pre-push hook when it pushes the beadwork branch. The hook is skipped by
+// default because a hook written for code branches can block sync. A
+// repository that must check everything it pushes (e.g. with a secret
+// scanner) sets beadwork.verify to true. An invalid value is an error, so a
+// typo never skips the hook silently.
+func (r *Repo) pushVerify() (bool, error) {
+	cmd := exec.Command("git", "config", "--bool", "--get", "beadwork.verify")
+	cmd.Dir = r.RepoDir()
+	// Read stdout alone: git writes GIT_TRACE output to stderr.
+	out, err := cmd.Output()
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		if exitErr.ExitCode() == 1 {
+			return false, nil // unset
+		}
+		return false, fmt.Errorf("%s; set git config beadwork.verify to true or false", strings.TrimSpace(string(exitErr.Stderr)))
+	}
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(string(out)) == "true", nil
 }
 
 // findGitDir returns the common .git directory for the repository.

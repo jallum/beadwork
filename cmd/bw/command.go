@@ -387,7 +387,7 @@ var commands = []Command{
 	{
 		Name:        "sync",
 		Summary:     "Fetch, rebase/replay, push",
-		Description: "Fetch from remote, rebase local commits, and push.\nUses intent replay to resolve conflicts automatically.",
+		Description: "Fetch from remote, rebase local commits, and push.\nUses intent replay to resolve conflicts automatically.\nThe push skips the pre-push hook; set git config beadwork.verify true to run it.",
 		NeedsStore:  true,
 		Run:         cmdSync,
 	},
