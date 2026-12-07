@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jallum/beadwork/internal/config"
 	"github.com/jallum/beadwork/internal/issue"
 )
 
@@ -111,7 +112,13 @@ func checkForNewerVersion() string {
 // maybeCheckForUpgrade runs a throttled version check and, if a newer
 // release exists, creates or updates an upgrade bead in the store.
 // All errors are silently swallowed — this must never break normal commands.
-func maybeCheckForUpgrade(store *issue.Store, w Writer) {
+// The user turns the check off with upgrade.check: false in the global
+// config, or with BW_NO_VERSION_CHECK set to any non-empty value.
+func maybeCheckForUpgrade(store *issue.Store, w Writer, cfg *config.Config) {
+	check, set := cfg.Get("upgrade.check").(bool)
+	if (set && !check) || os.Getenv("BW_NO_VERSION_CHECK") != "" {
+		return
+	}
 	latest := checkForNewerVersion()
 	if latest == "" {
 		return
@@ -186,5 +193,6 @@ func buildUpgradeDescription(cur, latest string) string {
 	}
 
 	b.WriteString("\n## To upgrade\n\nRun `bw upgrade --yes` or `bw upgrade` for interactive mode.\n")
+	b.WriteString("\nTo stop these checks, set `upgrade.check: false` in ~/.bw or set `BW_NO_VERSION_CHECK=1`.\n")
 	return b.String()
 }

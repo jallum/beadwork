@@ -454,7 +454,7 @@ var commands = []Command{
 	{
 		Name:        "upgrade",
 		Summary:     "Upgrade binary or repo schema",
-		Description: "Upgrade the bw binary from GitHub releases, or migrate the repo schema.\nSubcommands: repo (migrate schema). Default: binary upgrade.",
+		Description: "Upgrade the bw binary from GitHub releases, or migrate the repo schema.\nSubcommands: repo (migrate schema). Default: binary upgrade.\nbw checks for a new release once a day and opens an upgrade issue. To turn\nthis off, set upgrade.check: false in ~/.bw, or set BW_NO_VERSION_CHECK\nto any non-empty value, even 0.",
 		Flags: []Flag{
 			{Long: "--check", Help: "Check only, don't install (binary mode)"},
 			{Long: "--yes", Help: "Skip confirmation prompt (binary mode)"},
